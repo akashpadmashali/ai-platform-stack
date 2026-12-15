@@ -1,0 +1,23 @@
+# Python / ML artifacts
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+*.gguf
+*.bin
+*.safetensors
+adapter_out/
+train.jsonl
+eval.jsonl
+train.log
+
+# Secrets / credentials / local state
+.env
+*.env
+!*.env.example
+*credentials*.json
+*secret*.yaml
+!*secrets.example.yaml
+loadtest_users.csv
+

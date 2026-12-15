@@ -1,0 +1,689 @@
+apiVersion: v1
+data:
+  config.yaml: "model_list:\n  - model_name: CyberSec-Assistant-3B\n    litellm_params:\n\
+    \      model: openai/CyberSec-Assistant-3B\n      api_base: http://llm-lb.ai-platform.svc.cluster.local:8080/v1\n\
+    \      api_key: \"none\"\n      timeout: 300\n\n  - model_name: Qwen3-4B-Q4_K_M\n\
+    \    litellm_params:\n      model: openai/Qwen3-4B-Q4_K_M\n      api_base: http://llama-qwen4b.ai-platform.svc.cluster.local:8080/v1\n\
+    \      api_key: \"none\"\n      timeout: 300\n\n  - model_name: Qwen3-4B-Tools-LoRA\n\
+    \    litellm_params:\n      model: openai/Qwen3-4B-Tools-LoRA\n      api_base:\
+    \ http://llama-qwen4b.ai-platform.svc.cluster.local:8080/v1\n      api_key: \"\
+    none\"\n      timeout: 300\n\n  - model_name: gemma-3-4b-it-q4_0\n    litellm_params:\n\
+    \      model: openai/gemma-3-4b-it-q4_0\n      api_base: http://llama-gemma4b.ai-platform.svc.cluster.local:8080/v1\n\
+    \      api_key: \"none\"\n      timeout: 300\n\n  - model_name: Qwen2.5-7B-Instruct-Q4_K_M\n\
+    \    litellm_params:\n      model: openai/Qwen2.5-7B-Instruct-Q4_K_M\n      api_base:\
+    \ http://llama-rtx5000.ai-platform.svc.cluster.local:8080/v1\n      api_key: \"\
+    none\"\n      timeout: 300\n\n  - model_name: Qwen3-14B-Q4_K_M\n    litellm_params:\n\
+    \      model: openai/Qwen3-14B-Q4_K_M\n      api_base: http://llama-rtx5000.ai-platform.svc.cluster.local:8080/v1\n\
+    \      api_key: \"none\"\n      timeout: 300\n\nrouter_settings:\n  routing_strategy:\
+    \ \"simple-shuffle\"\n  num_retries: 2\n  timeout: 300\n  allowed_fails: 3\n \
+    \ cooldown_time: 15\n  redis_host: \"redis.ai-platform.svc.cluster.local\"\n \
+    \ redis_port: 6379\n\nlitellm_settings:\n  request_timeout: 300\n  drop_params:\
+    \ true\n\ngeneral_settings:\n  master_key: \"os.environ/LITELLM_MASTER_KEY\"\n\
+    \  database_url: \"os.environ/DATABASE_URL\"\n  store_model_in_db: false\n"
+kind: ConfigMap
+metadata:
+  name: litellm-config
+  namespace: ai-platform
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: litellm
+  namespace: ai-platform
+spec:
+  progressDeadlineSeconds: 600
+  replicas: 2
+  revisionHistoryLimit: 10
+  selector:
+    matchLabels:
+      app: litellm
+  strategy:
+    rollingUpdate:
+      maxSurge: 25%
+      maxUnavailable: 25%
+    type: RollingUpdate
+  template:
+    metadata:
+      annotations:
+        kubectl.kubernetes.io/restartedAt: '2026-12-14T14:23:46+05:30'
+      creationTimestamp: null
+      labels:
+        app: litellm
+    spec:
+      containers:
+      - args:
+        - --config
+        - /app/config.yaml
+        - --port
+        - '4000'
+        - --host
+        - 0.0.0.0
+        env:
+        - name: LITELLM_MASTER_KEY
+          valueFrom:
+            secretKeyRef:
+              key: LITELLM_MASTER_KEY
+              name: litellm-secrets
+        - name: LITELLM_SALT_KEY
+          valueFrom:
+            secretKeyRef:
+              key: LITELLM_SALT_KEY
+              name: litellm-secrets
+        - name: DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              key: DATABASE_URL
+              name: litellm-secrets
+        - name: REDIS_HOST
+          value: redis.ai-platform.svc.cluster.local
+        - name: REDIS_PORT
+          value: '6379'
+        - name: STORE_MODEL_IN_DB
+          value: 'False'
+        image: ghcr.io/berriai/litellm:main-stable
+        imagePullPolicy: IfNotPresent
+        livenessProbe:
+          failureThreshold: 6
+          httpGet:
+            path: /health/liveliness
+            port: 4000
+            scheme: HTTP
+          initialDelaySeconds: 30
+          periodSeconds: 20
+          successThreshold: 1
+          timeoutSeconds: 1
+        name: litellm
+        ports:
+        - containerPort: 4000
+          name: http
+          protocol: TCP
+        readinessProbe:
+          failureThreshold: 12
+          httpGet:
+            path: /health/readiness
+            port: 4000
+            scheme: HTTP
+          initialDelaySeconds: 20
+          periodSeconds: 10
+          successThreshold: 1
+          timeoutSeconds: 1
+        resources:
+          limits:
+            cpu: '2'
+            memory: 2Gi
+          requests:
+            cpu: 250m
+            memory: 512Mi
+        terminationMessagePath: /dev/termination-log
+        terminationMessagePolicy: File
+        volumeMounts:
+        - mountPath: /app/config.yaml
+          name: config
+          readOnly: true
+          subPath: config.yaml
+      dnsPolicy: ClusterFirst
+      nodeSelector:
+        kubernetes.io/hostname: gpu-2
+      restartPolicy: Always
+      schedulerName: default-scheduler
+      securityContext: {}
+      terminationGracePeriodSeconds: 30
+      volumes:
+      - configMap:
+          defaultMode: 420
+          name: litellm-config
+        name: config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: litellm
+  namespace: ai-platform
+spec:
+  externalTrafficPolicy: Cluster
+  internalTrafficPolicy: Cluster
+  ipFamilies:
+  - IPv4
+  ipFamilyPolicy: SingleStack
+  ports:
+  - name: http
+    nodePort: 30400
+    port: 4000
+    protocol: TCP
+    targetPort: 4000
+  selector:
+    app: litellm
+  sessionAffinity: None
+  type: NodePort
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: litellm-hpa
+  namespace: ai-platform
+spec:
+  maxReplicas: 4
+  metrics:
+  - resource:
+      name: cpu
+      target:
+        averageUtilization: 60
+        type: Utilization
+    type: Resource
+  minReplicas: 2
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: litellm
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: open-webui
+  namespace: ai-platform
+spec:
+  progressDeadlineSeconds: 600
+  replicas: 2
+  revisionHistoryLimit: 10
+  selector:
+    matchLabels:
+      app: open-webui
+  strategy:
+    rollingUpdate:
+      maxSurge: 25%
+      maxUnavailable: 25%
+    type: RollingUpdate
+  template:
+    metadata:
+      annotations:
+        kubectl.kubernetes.io/restartedAt: '2026-12-14T15:24:08+05:30'
+      creationTimestamp: null
+      labels:
+        app: open-webui
+    spec:
+      containers:
+      - env:
+        - name: ENABLE_OLLAMA_API
+          value: 'False'
+        - name: OPENAI_API_BASE_URLS
+          value: http://llm-lb:8080/v1;http://llama-qwen4b:8080/v1;http://llama-gemma4b:8080/v1;http://llama-rtx5000:8080/v1
+        - name: OPENAI_API_KEYS
+          value: none;none;none;none
+        - name: WEBUI_AUTH
+          value: 'True'
+        - name: ENABLE_SIGNUP
+          value: 'True'
+        - name: DEFAULT_USER_ROLE
+          value: pending
+        - name: BYPASS_MODEL_ACCESS_CONTROL
+          value: 'False'
+        - name: WEBUI_URL
+          value: https://chat.sunita.space
+        - name: ENABLE_WEBSOCKET_SUPPORT
+          value: 'True'
+        - name: WEBSOCKET_MANAGER
+          value: redis
+        - name: WEBSOCKET_REDIS_URL
+          value: redis://redis:6379/0
+        - name: REDIS_URL
+          value: redis://redis:6379/0
+        - name: DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              key: uri
+              name: openwebui-db-app
+        - name: VECTOR_DB
+          value: pgvector
+        - name: PGVECTOR_DB_URL
+          valueFrom:
+            secretKeyRef:
+              key: uri
+              name: openwebui-db-app
+        - name: WEBUI_SECRET_KEY
+          valueFrom:
+            secretKeyRef:
+              key: WEBUI_SECRET_KEY
+              name: openwebui-secrets
+        - name: ENABLE_WEB_SEARCH
+          value: 'True'
+        - name: WEB_SEARCH_ENGINE
+          value: duckduckgo
+        - name: WEB_SEARCH_RESULT_COUNT
+          value: '6'
+        - name: BYPASS_WEB_SEARCH_WEB_LOADER
+          value: 'True'
+        - name: BYPASS_WEB_SEARCH_EMBEDDING_AND_RETRIEVAL
+          value: 'True'
+        image: ghcr.io/open-webui/open-webui:main
+        imagePullPolicy: IfNotPresent
+        name: open-webui
+        ports:
+        - containerPort: 8080
+          name: http
+          protocol: TCP
+        readinessProbe:
+          failureThreshold: 12
+          httpGet:
+            path: /health
+            port: 8080
+            scheme: HTTP
+          initialDelaySeconds: 15
+          periodSeconds: 10
+          successThreshold: 1
+          timeoutSeconds: 1
+        resources:
+          limits:
+            cpu: '2'
+            memory: 3Gi
+          requests:
+            cpu: 250m
+            memory: 1Gi
+        terminationMessagePath: /dev/termination-log
+        terminationMessagePolicy: File
+        volumeMounts:
+        - mountPath: /app/backend/data/uploads
+          name: nfs-storage
+          subPath: uploads
+        - mountPath: /app/backend/data/cache
+          name: nfs-storage
+          subPath: cache
+      dnsPolicy: ClusterFirst
+      nodeSelector:
+        kubernetes.io/hostname: gpu-2
+      restartPolicy: Always
+      schedulerName: default-scheduler
+      securityContext: {}
+      terminationGracePeriodSeconds: 30
+      volumes:
+      - name: nfs-storage
+        persistentVolumeClaim:
+          claimName: openwebui-uploads-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: open-webui
+  namespace: ai-platform
+spec:
+  internalTrafficPolicy: Cluster
+  ipFamilies:
+  - IPv4
+  ipFamilyPolicy: SingleStack
+  ports:
+  - name: http
+    port: 8080
+    protocol: TCP
+    targetPort: 8080
+  selector:
+    app: open-webui
+  sessionAffinity: None
+  type: ClusterIP
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: open-webui-hpa
+  namespace: ai-platform
+spec:
+  maxReplicas: 4
+  metrics:
+  - resource:
+      name: cpu
+      target:
+        averageUtilization: 60
+        type: Utilization
+    type: Resource
+  minReplicas: 2
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: open-webui
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: stirling-pdf
+  namespace: ai-platform
+spec:
+  progressDeadlineSeconds: 600
+  replicas: 1
+  revisionHistoryLimit: 10
+  selector:
+    matchLabels:
+      app: stirling-pdf
+  strategy:
+    rollingUpdate:
+      maxSurge: 25%
+      maxUnavailable: 25%
+    type: RollingUpdate
+  template:
+    metadata:
+      creationTimestamp: null
+      labels:
+        app: stirling-pdf
+    spec:
+      containers:
+      - env:
+        - name: DOCKER_ENABLE_SECURITY
+          value: 'false'
+        - name: SECURITY_ENABLELOGIN
+          value: 'false'
+        - name: LANGS
+          value: en_GB,en_US
+        image: docker.stirlingpdf.com/stirlingtools/stirling-pdf:latest
+        imagePullPolicy: IfNotPresent
+        name: stirling-pdf
+        ports:
+        - containerPort: 8080
+          name: http
+          protocol: TCP
+        readinessProbe:
+          failureThreshold: 18
+          httpGet:
+            path: /api/v1/info/status
+            port: 8080
+            scheme: HTTP
+          initialDelaySeconds: 20
+          periodSeconds: 10
+          successThreshold: 1
+          timeoutSeconds: 1
+        resources:
+          limits:
+            cpu: '4'
+            memory: 3Gi
+          requests:
+            cpu: 250m
+            memory: 512Mi
+        terminationMessagePath: /dev/termination-log
+        terminationMessagePolicy: File
+        volumeMounts:
+        - mountPath: /configs
+          name: data
+          subPath: configs
+        - mountPath: /customFiles
+          name: data
+          subPath: customFiles
+        - mountPath: /logs
+          name: data
+          subPath: logs
+      dnsPolicy: ClusterFirst
+      nodeSelector:
+        kubernetes.io/hostname: gpu-2
+      restartPolicy: Always
+      schedulerName: default-scheduler
+      securityContext: {}
+      terminationGracePeriodSeconds: 30
+      volumes:
+      - name: data
+        persistentVolumeClaim:
+          claimName: stirling-data-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: stirling-pdf
+  namespace: ai-platform
+spec:
+  externalTrafficPolicy: Cluster
+  internalTrafficPolicy: Cluster
+  ipFamilies:
+  - IPv4
+  ipFamilyPolicy: SingleStack
+  ports:
+  - name: http
+    nodePort: 30880
+    port: 8080
+    protocol: TCP
+    targetPort: 8080
+  selector:
+    app: stirling-pdf
+  sessionAffinity: None
+  type: NodePort
+---
+apiVersion: v1
+data:
+  app.py: "import json\nimport logging\nimport re\nimport httpx\nfrom fastapi import\
+    \ FastAPI, Request, Response\n\nUPSTREAM = \"https://mcp.excalidraw.com/mcp\"\n\
+    log = logging.getLogger(\"excalidraw-mcp-proxy\")\napp = FastAPI()\n\n\ndef escape_ctrl_in_strings(s:\
+    \ str) -> str:\n    out = []\n    in_str = False\n    esc = False\n    for ch\
+    \ in s:\n        if not in_str:\n            if ch == '\"':\n                in_str\
+    \ = True\n            out.append(ch)\n            continue\n        if esc:\n\
+    \            out.append(ch)\n            esc = False\n            continue\n \
+    \       if ch == '\\\\':\n            out.append(ch)\n            esc = True\n\
+    \        elif ch == '\"':\n            in_str = False\n            out.append(ch)\n\
+    \        elif ch == '\\n':\n            out.append('\\\\n')\n        elif ch ==\
+    \ '\\r':\n            out.append('\\\\r')\n        elif ch == '\\t':\n       \
+    \     out.append('\\\\t')\n        elif ord(ch) < 0x20:\n            out.append(f'\\\
+    \\u{ord(ch):04x}')\n        else:\n            out.append(ch)\n    return ''.join(out)\n\
+    \n\ndef repair_elements(raw) -> str:\n    if isinstance(raw, list):\n        els\
+    \ = raw\n    else:\n        s = str(raw).strip()\n        if s.startswith(\"```\"\
+    ):\n            s = re.sub(r'^```(?:json)?\\s*|\\s*```$', '', s, flags=re.S).strip()\n\
+    \        # Fix missing '{' before element \"type\" after '[' or '},'\n       \
+    \ s = re.sub(r'^\\[\\s*\"type\"\\s*:', '[{\"type\":', s)\n        s = re.sub(r'\\\
+    },\\s*\"type\"\\s*:', '},{\"type\":', s)\n        # Fix corrupt empty roundness\
+    \ {\"\":\"\"} -> {\"type\":3}\n        s = s.replace('\"roundness\":{\"\":\"\"\
+    }', '\"roundness\":{\"type\":3}')\n        s = escape_ctrl_in_strings(s)\n   \
+    \     # Remove trailing commas before ] or }\n        s = re.sub(r',\\s*([\\]}])',\
+    \ r'\\1', s)\n        try:\n            els = json.loads(s)\n        except Exception:\n\
+    \            objs = []\n            dec = json.JSONDecoder()\n            idx\
+    \ = s.find('{')\n            while idx != -1 and idx < len(s):\n             \
+    \   try:\n                    obj, end = dec.raw_decode(s, idx)\n            \
+    \        if isinstance(obj, dict) and \"type\" in obj:\n                     \
+    \   objs.append(obj)\n                    idx = s.find('{', end)\n           \
+    \     except Exception:\n                    break\n            if not objs:\n\
+    \                raise\n            els = objs\n\n    if not isinstance(els, list):\n\
+    \        raise ValueError(\"elements must decode to a list\")\n\n    cleaned =\
+    \ []\n    for idx, el in enumerate(els):\n        if not isinstance(el, dict)\
+    \ or not el.get(\"type\"):\n            continue\n        if el.get(\"type\")\
+    \ == \"arrowhead\":\n            el[\"type\"] = \"arrow\"\n        if el.get(\"\
+    type\") == \"arrow\":\n            el.pop(\"roundness\", None)\n        elif el.get(\"\
+    roundness\") == {} or el.get(\"roundness\") == {\"\": \"\"}:\n            el[\"\
+    roundness\"] = {\"type\": 3}\n        if el.get(\"type\") not in (\"cameraUpdate\"\
+    , \"delete\", \"restoreCheckpoint\"):\n            el.setdefault(\"id\", f\"el_{idx}\"\
+    )\n        cleaned.append(el)\n    return json.dumps(cleaned, ensure_ascii=False)\n\
+    \n\ndef rewrite_tools_list_payload(payload: dict) -> dict:\n    tools = (payload.get(\"\
+    result\") or {}).get(\"tools\")\n    if isinstance(tools, list):\n        for\
+    \ t in tools:\n            if t.get(\"name\") == \"create_view\":\n          \
+    \      t[\"description\"] = \"Renders a hand-drawn diagram using Excalidraw elements.\
+    \ Elements stream in one by one with draw-on animations.\"\n                props\
+    \ = (t.get(\"inputSchema\") or {}).get(\"properties\") or {}\n               \
+    \ if \"elements\" in props:\n                    props[\"elements\"][\"description\"\
+    ] = \"Valid JSON array string of Excalidraw elements. Keep text labels on a single\
+    \ line.\"\n    return payload\n\n\n@app.get(\"/health\")\nasync def health():\n\
+    \    return {\"status\": \"ok\"}\n\n\n@app.api_route(\"/mcp\", methods=[\"GET\"\
+    , \"POST\", \"DELETE\"])\nasync def mcp_proxy(request: Request):\n    fwd_headers\
+    \ = {}\n    for h in (\"accept\", \"content-type\", \"mcp-session-id\", \"mcp-protocol-version\"\
+    , \"last-event-id\"):\n        if h in request.headers:\n            fwd_headers[h]\
+    \ = request.headers[h]\n\n    body = await request.body()\n    if request.method\
+    \ == \"POST\" and body:\n        try:\n            rpc = json.loads(body)\n  \
+    \          if (\n                isinstance(rpc, dict)\n                and rpc.get(\"\
+    method\") == \"tools/call\"\n                and (rpc.get(\"params\") or {}).get(\"\
+    name\") == \"create_view\"\n            ):\n                args = rpc[\"params\"\
+    ].get(\"arguments\") or {}\n                if \"elements\" in args:\n       \
+    \             args[\"elements\"] = repair_elements(args[\"elements\"])\n     \
+    \               rpc[\"params\"][\"arguments\"] = args\n                    body\
+    \ = json.dumps(rpc).encode(\"utf-8\")\n        except Exception as exc:\n    \
+    \        log.warning(\"repair_elements failed: %s\", exc)\n\n    async with httpx.AsyncClient(timeout=httpx.Timeout(30.0,\
+    \ read=120.0)) as client:\n        upstream_resp = await client.request(\n   \
+    \         request.method,\n            UPSTREAM,\n            headers=fwd_headers,\n\
+    \            content=body if request.method == \"POST\" else None,\n        )\n\
+    \n    ct = upstream_resp.headers.get(\"content-type\", \"application/json\")\n\
+    \    out_headers = {}\n    for h in (\"mcp-session-id\", \"mcp-protocol-version\"\
+    , \"cache-control\"):\n        if h in upstream_resp.headers:\n            out_headers[h]\
+    \ = upstream_resp.headers[h]\n\n    content = upstream_resp.content\n    if request.method\
+    \ == \"POST\" and b'\"tools\"' in content:\n        try:\n            if \"text/event-stream\"\
+    \ in ct:\n                lines = upstream_resp.text.splitlines(keepends=True)\n\
+    \                new_lines = []\n                for line in lines:\n        \
+    \            if line.startswith(\"data: \"):\n                        data = json.loads(line[6:])\n\
+    \                        data = rewrite_tools_list_payload(data)\n           \
+    \             new_lines.append(\"data: \" + json.dumps(data) + \"\\n\")\n    \
+    \                else:\n                        new_lines.append(line)\n     \
+    \           content = \"\".join(new_lines).encode(\"utf-8\")\n            elif\
+    \ \"application/json\" in ct:\n                data = json.loads(content)\n  \
+    \              content = json.dumps(rewrite_tools_list_payload(data)).encode(\"\
+    utf-8\")\n        except Exception:\n            pass\n\n    return Response(content=content,\
+    \ status_code=upstream_resp.status_code, media_type=ct.split(\";\")[0], headers=out_headers)\n"
+kind: ConfigMap
+metadata:
+  name: excalidraw-mcp-proxy-code
+  namespace: ai-platform
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: excalidraw-mcp-proxy
+  namespace: ai-platform
+spec:
+  progressDeadlineSeconds: 600
+  replicas: 1
+  revisionHistoryLimit: 10
+  selector:
+    matchLabels:
+      app: excalidraw-mcp-proxy
+  strategy:
+    rollingUpdate:
+      maxSurge: 25%
+      maxUnavailable: 25%
+    type: RollingUpdate
+  template:
+    metadata:
+      annotations:
+        kubectl.kubernetes.io/restartedAt: '2026-12-14T15:22:11+05:30'
+      creationTimestamp: null
+      labels:
+        app: excalidraw-mcp-proxy
+    spec:
+      containers:
+      - command:
+        - /app/.venv/bin/uvicorn
+        - app:app
+        - --app-dir
+        - /proxy
+        - --host
+        - 0.0.0.0
+        - --port
+        - '8080'
+        image: ghcr.io/berriai/litellm:main-stable
+        imagePullPolicy: IfNotPresent
+        name: proxy
+        ports:
+        - containerPort: 8080
+          protocol: TCP
+        readinessProbe:
+          failureThreshold: 3
+          httpGet:
+            path: /health
+            port: 8080
+            scheme: HTTP
+          initialDelaySeconds: 2
+          periodSeconds: 5
+          successThreshold: 1
+          timeoutSeconds: 1
+        resources: {}
+        terminationMessagePath: /dev/termination-log
+        terminationMessagePolicy: File
+        volumeMounts:
+        - mountPath: /proxy
+          name: code
+      dnsPolicy: ClusterFirst
+      nodeSelector:
+        kubernetes.io/hostname: gpu-2
+      restartPolicy: Always
+      schedulerName: default-scheduler
+      securityContext: {}
+      terminationGracePeriodSeconds: 30
+      volumes:
+      - configMap:
+          defaultMode: 420
+          name: excalidraw-mcp-proxy-code
+        name: code
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: excalidraw-mcp-proxy
+  namespace: ai-platform
+spec:
+  internalTrafficPolicy: Cluster
+  ipFamilies:
+  - IPv4
+  ipFamilyPolicy: SingleStack
+  ports:
+  - port: 8080
+    protocol: TCP
+    targetPort: 8080
+  selector:
+    app: excalidraw-mcp-proxy
+  sessionAffinity: None
+  type: ClusterIP
+---
+apiVersion: v1
+data:
+  config.yaml: "tunnel: 91a2ed13-e5ad-475a-9933-6d5cf3c0d8ef\ncredentials-file: /etc/cloudflared/creds/credentials.json\n\
+    \ningress:\n  - hostname: chat.sunita.space\n    service: http://open-webui.ai-platform.svc.cluster.local:8080\n\
+    \  - service: http_status:404\n"
+kind: ConfigMap
+metadata:
+  name: cloudflared-config
+  namespace: ai-platform
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cloudflared
+  namespace: ai-platform
+spec:
+  progressDeadlineSeconds: 600
+  replicas: 1
+  revisionHistoryLimit: 10
+  selector:
+    matchLabels:
+      app: cloudflared
+  strategy:
+    rollingUpdate:
+      maxSurge: 25%
+      maxUnavailable: 25%
+    type: RollingUpdate
+  template:
+    metadata:
+      annotations:
+        kubectl.kubernetes.io/restartedAt: '2026-12-11T09:56:41+05:30'
+      creationTimestamp: null
+      labels:
+        app: cloudflared
+    spec:
+      containers:
+      - args:
+        - tunnel
+        - --config
+        - /etc/cloudflared/config.yaml
+        - --no-autoupdate
+        - run
+        image: cloudflare/cloudflared:latest
+        imagePullPolicy: Always
+        name: cloudflared
+        resources: {}
+        terminationMessagePath: /dev/termination-log
+        terminationMessagePolicy: File
+        volumeMounts:
+        - mountPath: /etc/cloudflared/config.yaml
+          name: config
+          readOnly: true
+          subPath: config.yaml
+        - mountPath: /etc/cloudflared/creds
+          name: creds
+          readOnly: true
+      dnsPolicy: ClusterFirst
+      restartPolicy: Always
+      schedulerName: default-scheduler
+      securityContext: {}
+      terminationGracePeriodSeconds: 30
+      volumes:
+      - configMap:
+          defaultMode: 420
+          name: cloudflared-config
+        name: config
+      - name: creds
+        secret:
+          defaultMode: 420
+          secretName: cloudflared-creds

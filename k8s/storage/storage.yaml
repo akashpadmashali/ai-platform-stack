@@ -1,0 +1,119 @@
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: local-nas-ssd
+provisioner: kubernetes.io/no-provisioner
+reclaimPolicy: Retain
+volumeBindingMode: WaitForFirstConsumer
+---
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: nfs-nas
+mountOptions:
+- nfsvers=4.1
+parameters:
+  server: 10.10.3.232
+  share: /mnt/nas-models/k8s-csi
+provisioner: nfs.csi.k8s.io
+reclaimPolicy: Retain
+volumeBindingMode: Immediate
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  finalizers:
+  - kubernetes.io/pv-protection
+  name: pv-nas-models
+spec:
+  accessModes:
+  - ReadOnlyMany
+  capacity:
+    storage: 1Ti
+  mountOptions:
+  - nfsvers=4.1
+  - ro
+  nfs:
+    path: /mnt/nas-models
+    server: 10.10.3.232
+  persistentVolumeReclaimPolicy: Retain
+  volumeMode: Filesystem
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  finalizers:
+  - kubernetes.io/pv-protection
+  name: pv-worker3-pgdata
+spec:
+  accessModes:
+  - ReadWriteOnce
+  capacity:
+    storage: 50Gi
+  local:
+    path: /mnt/nas-models/k8s-pgdata
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+      - matchExpressions:
+        - key: kubernetes.io/hostname
+          operator: In
+          values:
+          - worker3
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: local-nas-ssd
+  volumeMode: Filesystem
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  finalizers:
+  - kubernetes.io/pvc-protection
+  name: nas-models-pvc
+  namespace: ai-platform
+spec:
+  accessModes:
+  - ReadOnlyMany
+  resources:
+    requests:
+      storage: 1Ti
+  storageClassName: ''
+  volumeMode: Filesystem
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  annotations:
+    volume.beta.kubernetes.io/storage-provisioner: nfs.csi.k8s.io
+    volume.kubernetes.io/storage-provisioner: nfs.csi.k8s.io
+  finalizers:
+  - kubernetes.io/pvc-protection
+  name: openwebui-uploads-pvc
+  namespace: ai-platform
+spec:
+  accessModes:
+  - ReadWriteMany
+  resources:
+    requests:
+      storage: 50Gi
+  storageClassName: nfs-nas
+  volumeMode: Filesystem
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  annotations:
+    volume.beta.kubernetes.io/storage-provisioner: nfs.csi.k8s.io
+    volume.kubernetes.io/storage-provisioner: nfs.csi.k8s.io
+  finalizers:
+  - kubernetes.io/pvc-protection
+  name: stirling-data-pvc
+  namespace: ai-platform
+spec:
+  accessModes:
+  - ReadWriteMany
+  resources:
+    requests:
+      storage: 5Gi
+  storageClassName: nfs-nas
+  volumeMode: Filesystem

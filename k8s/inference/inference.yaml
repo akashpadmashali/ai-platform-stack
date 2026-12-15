@@ -1,0 +1,887 @@
+apiVersion: v1
+data:
+  gemma3-chat-template.jinja: '{{ bos_token }}{%- set ns = namespace(sys_prefix="",
+    prev_role="") -%}{%- for message in messages -%}{%- if message[''role''] == ''system''
+    -%}{%- if message[''content''] is string -%}{%- set ns.sys_prefix = ns.sys_prefix
+    + (message[''content''] | trim) + ''\n'' -%}{%- elif message[''content''] is iterable
+    -%}{%- for item in message[''content''] -%}{%- if item[''type''] == ''text'' -%}{%-
+    set ns.sys_prefix = ns.sys_prefix + (item[''text''] | trim) + ''\n'' -%}{%- endif
+    -%}{%- endfor -%}{%- endif -%}{%- else -%}{%- if message[''role''] == ''assistant''
+    -%}{%- set role = "model" -%}{%- else -%}{%- set role = "user" -%}{%- endif -%}{%-
+    if role != ns.prev_role -%}{%- if ns.prev_role != "" -%}{{ ''<end_of_turn>\n''
+    }}{%- endif -%}{{ ''<start_of_turn>'' + role + ''\n'' }}{%- set ns.prev_role =
+    role -%}{%- else -%}{{ ''\n\n'' }}{%- endif -%}{%- if ns.sys_prefix != "" -%}{{
+    ns.sys_prefix }}{%- set ns.sys_prefix = "" -%}{%- endif -%}{%- if message[''content'']
+    is string -%}{{ message[''content''] | trim }}{%- elif message[''content''] is
+    iterable -%}{%- for item in message[''content''] -%}{%- if item[''type''] == ''image''
+    -%}{{ ''<start_of_image>'' }}{%- elif item[''type''] == ''text'' -%}{{ item[''text'']
+    | trim }}{%- endif -%}{%- endfor -%}{%- endif -%}{%- endif -%}{%- endfor -%}{%-
+    if ns.prev_role != "" -%}{{ ''<end_of_turn>\n'' }}{%- elif ns.sys_prefix != ""
+    -%}{{ ''<start_of_turn>user\n'' + ns.sys_prefix + ''<end_of_turn>\n'' }}{%- endif
+    -%}{%- if add_generation_prompt -%}{{ ''<start_of_turn>model\n'' }}{%- endif -%}
+
+
+    '
+  gemma4b.ini: 'version = 1
+
+
+    [*]
+
+    load-on-startup = false
+
+    load-mode = none
+
+    n-gpu-layers = 99
+
+    ctx-size = 32768
+
+    parallel = 1
+
+    kv-unified = true
+
+    flash-attn = on
+
+    cache-type-k = q8_0
+
+    cache-type-v = q8_0
+
+    jinja = true
+
+    sleep-idle-seconds = 300
+
+
+    [gemma-3-4b-it-q4_0]
+
+    model = /models/k40c/gemma-3-4b-it-q4_0/gemma-3-4b-it-q4_0.gguf
+
+    mmproj = /models/k40c/gemma-3-4b-it-q4_0/mmproj-model-f16-4B.gguf
+
+    chat-template-file = /configs/gemma3-chat-template.jinja
+
+    '
+  qwen4b.ini: 'version = 1
+
+
+    [*]
+
+    load-on-startup = false
+
+    load-mode = none
+
+    n-gpu-layers = 99
+
+    ctx-size = 32768
+
+    parallel = 1
+
+    kv-unified = true
+
+    flash-attn = on
+
+    cache-type-k = q8_0
+
+    cache-type-v = q8_0
+
+    jinja = true
+
+    sleep-idle-seconds = 300
+
+    n-predict = 4096
+
+
+    [Qwen3-4B-Q4_K_M]
+
+    model = /models/k40c/Qwen3-4B-Q4_K_M.gguf
+
+
+    [Qwen3-4B-Tools-LoRA]
+
+    model = /models/k40c/Qwen3-4B-Q4_K_M.gguf
+
+    lora = /models/k40c/qwen3-4b-tools-lora.gguf
+
+    '
+  rtx5000.ini: 'version = 1
+
+
+    [*]
+
+    load-on-startup = false
+
+    load-mode = none
+
+    n-gpu-layers = 99
+
+    ctx-size = 32768
+
+    parallel = 2
+
+    kv-unified = true
+
+    flash-attn = on
+
+    cache-type-k = q8_0
+
+    cache-type-v = q8_0
+
+    jinja = true
+
+    sleep-idle-seconds = 300
+
+    '
+kind: ConfigMap
+metadata:
+  name: llama-configs
+  namespace: ai-platform
+---
+apiVersion: v1
+data:
+  cybersec-1080.ini: 'version = 1
+
+
+    [*]
+
+    load-on-startup = false
+
+    load-mode = none
+
+    n-gpu-layers = 99
+
+    ctx-size = 32768
+
+    parallel = 4
+
+    kv-unified = true
+
+    flash-attn = on
+
+    cache-type-k = q8_0
+
+    cache-type-v = q8_0
+
+    jinja = true
+
+    sleep-idle-seconds = 300
+
+
+    [CyberSec-Assistant-3B]
+
+    model = /models/cybersec/cybersec-assistant-3b-Q4_K_M.gguf
+
+    '
+  cybersec-rtx5000.ini: 'version = 1
+
+
+    [*]
+
+    load-on-startup = false
+
+    load-mode = none
+
+    n-gpu-layers = 99
+
+    ctx-size = 40960
+
+    parallel = 8
+
+    kv-unified = true
+
+    flash-attn = on
+
+    cache-type-k = q8_0
+
+    cache-type-v = q8_0
+
+    jinja = true
+
+    sleep-idle-seconds = 300
+
+
+    [CyberSec-Assistant-3B]
+
+    model = /models/cybersec/cybersec-assistant-3b-Q4_K_M.gguf
+
+    '
+kind: ConfigMap
+metadata:
+  name: llama-cybersec-configs
+  namespace: ai-platform
+---
+apiVersion: v1
+data:
+  haproxy.cfg: "global\n  maxconn 2048\n  log stdout format raw local0\n\ndefaults\n\
+    \  mode http\n  log global\n  option httplog\n  option forwardfor\n  timeout connect\
+    \ 5s\n  timeout client  300s\n  timeout server  300s\n  timeout queue   120s\n\
+    \  timeout check   5s\n\nresolvers kube\n  nameserver dns 10.96.0.10:53\n  resolve_retries\
+    \ 3\n  timeout resolve 1s\n  timeout retry   1s\n  hold valid      10s\n\nfrontend\
+    \ llm_in\n  bind *:8080\n  default_backend llm_pool\n\nbackend llm_pool\n  balance\
+    \ leastconn\n  option httpchk\n  http-check send meth GET uri /health\n  http-check\
+    \ expect status 200\n  default-server check inter 5s fall 3 rise 2\n  server-template\
+    \ gtx1080- 4 llama-cybersec-1080-hl.ai-platform.svc.cluster.local:8080 maxconn\
+    \ 4 weight 10 resolvers kube resolve-prefer ipv4 init-addr none\n  server rtx5000\
+    \ llama-cybersec-rtx5000.ai-platform.svc.cluster.local:8080 maxconn 8 weight 20\
+    \ resolvers kube resolve-prefer ipv4 init-addr none\n  server k40c llama-cybersec-k40c.ai-platform.svc.cluster.local:8081\
+    \ maxconn 2 weight 4 resolvers kube resolve-prefer ipv4 init-addr none\n\nlisten\
+    \ stats\n  bind *:8404\n  stats enable\n  stats uri /stats\n"
+kind: ConfigMap
+metadata:
+  name: haproxy-config
+  namespace: ai-platform
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llama-qwen4b
+  namespace: ai-platform
+spec:
+  progressDeadlineSeconds: 600
+  replicas: 1
+  revisionHistoryLimit: 10
+  selector:
+    matchLabels:
+      app: llama-qwen4b
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      annotations:
+        kubectl.kubernetes.io/restartedAt: '2026-12-14T15:15:22+05:30'
+      creationTimestamp: null
+      labels:
+        app: llama-qwen4b
+    spec:
+      containers:
+      - args:
+        - --models-preset
+        - /configs/qwen4b.ini
+        - --models-max
+        - '1'
+        - --host
+        - 0.0.0.0
+        - --port
+        - '8080'
+        image: localhost/llama-server-cuda:sm61-sm75
+        imagePullPolicy: IfNotPresent
+        name: llama-server
+        ports:
+        - containerPort: 8080
+          name: http
+          protocol: TCP
+        readinessProbe:
+          failureThreshold: 3
+          httpGet:
+            path: /health
+            port: 8080
+            scheme: HTTP
+          initialDelaySeconds: 5
+          periodSeconds: 10
+          successThreshold: 1
+          timeoutSeconds: 1
+        resources:
+          limits:
+            nvidia.com/gpu: '1'
+        terminationMessagePath: /dev/termination-log
+        terminationMessagePolicy: File
+        volumeMounts:
+        - mountPath: /models
+          name: models
+          readOnly: true
+        - mountPath: /configs
+          name: configs
+          readOnly: true
+      dnsPolicy: ClusterFirst
+      nodeSelector:
+        kubernetes.io/hostname: worker3
+      restartPolicy: Always
+      schedulerName: default-scheduler
+      securityContext: {}
+      terminationGracePeriodSeconds: 30
+      volumes:
+      - name: models
+        persistentVolumeClaim:
+          claimName: nas-models-pvc
+      - configMap:
+          defaultMode: 420
+          name: llama-configs
+        name: configs
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: llama-qwen4b
+  namespace: ai-platform
+spec:
+  internalTrafficPolicy: Cluster
+  ipFamilies:
+  - IPv4
+  ipFamilyPolicy: SingleStack
+  ports:
+  - name: http
+    port: 8080
+    protocol: TCP
+    targetPort: 8080
+  selector:
+    app: llama-qwen4b
+  sessionAffinity: None
+  type: ClusterIP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llama-gemma4b
+  namespace: ai-platform
+spec:
+  progressDeadlineSeconds: 600
+  replicas: 1
+  revisionHistoryLimit: 10
+  selector:
+    matchLabels:
+      app: llama-gemma4b
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      annotations:
+        kubectl.kubernetes.io/restartedAt: '2026-12-09T20:15:46+05:30'
+      creationTimestamp: null
+      labels:
+        app: llama-gemma4b
+    spec:
+      containers:
+      - args:
+        - --models-preset
+        - /configs/gemma4b.ini
+        - --models-max
+        - '1'
+        - --host
+        - 0.0.0.0
+        - --port
+        - '8080'
+        image: localhost/llama-server-cuda:sm61-sm75
+        imagePullPolicy: IfNotPresent
+        name: llama-server
+        ports:
+        - containerPort: 8080
+          name: http
+          protocol: TCP
+        readinessProbe:
+          failureThreshold: 3
+          httpGet:
+            path: /health
+            port: 8080
+            scheme: HTTP
+          initialDelaySeconds: 5
+          periodSeconds: 10
+          successThreshold: 1
+          timeoutSeconds: 1
+        resources:
+          limits:
+            nvidia.com/gpu: '1'
+        terminationMessagePath: /dev/termination-log
+        terminationMessagePolicy: File
+        volumeMounts:
+        - mountPath: /models
+          name: models
+          readOnly: true
+        - mountPath: /configs
+          name: configs
+          readOnly: true
+      dnsPolicy: ClusterFirst
+      nodeSelector:
+        kubernetes.io/hostname: worker3
+      restartPolicy: Always
+      schedulerName: default-scheduler
+      securityContext: {}
+      terminationGracePeriodSeconds: 30
+      volumes:
+      - name: models
+        persistentVolumeClaim:
+          claimName: nas-models-pvc
+      - configMap:
+          defaultMode: 420
+          name: llama-configs
+        name: configs
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: llama-gemma4b
+  namespace: ai-platform
+spec:
+  internalTrafficPolicy: Cluster
+  ipFamilies:
+  - IPv4
+  ipFamilyPolicy: SingleStack
+  ports:
+  - name: http
+    port: 8080
+    protocol: TCP
+    targetPort: 8080
+  selector:
+    app: llama-gemma4b
+  sessionAffinity: None
+  type: ClusterIP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llama-rtx5000
+  namespace: ai-platform
+spec:
+  progressDeadlineSeconds: 600
+  replicas: 1
+  revisionHistoryLimit: 10
+  selector:
+    matchLabels:
+      app: llama-rtx5000
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      creationTimestamp: null
+      labels:
+        app: llama-rtx5000
+    spec:
+      containers:
+      - args:
+        - --models-dir
+        - /models/rtx5000
+        - --models-preset
+        - /configs/rtx5000.ini
+        - --models-max
+        - '1'
+        - --host
+        - 0.0.0.0
+        - --port
+        - '8080'
+        image: localhost/llama-server-cuda:sm61-sm75
+        imagePullPolicy: IfNotPresent
+        name: llama-server
+        ports:
+        - containerPort: 8080
+          name: http
+          protocol: TCP
+        readinessProbe:
+          failureThreshold: 3
+          httpGet:
+            path: /health
+            port: 8080
+            scheme: HTTP
+          initialDelaySeconds: 5
+          periodSeconds: 10
+          successThreshold: 1
+          timeoutSeconds: 1
+        resources:
+          limits:
+            nvidia.com/gpu: '1'
+        terminationMessagePath: /dev/termination-log
+        terminationMessagePolicy: File
+        volumeMounts:
+        - mountPath: /models
+          name: models
+          readOnly: true
+        - mountPath: /configs
+          name: configs
+          readOnly: true
+      dnsPolicy: ClusterFirst
+      nodeSelector:
+        kubernetes.io/hostname: gpu-2
+      restartPolicy: Always
+      schedulerName: default-scheduler
+      securityContext: {}
+      terminationGracePeriodSeconds: 30
+      volumes:
+      - name: models
+        persistentVolumeClaim:
+          claimName: nas-models-pvc
+      - configMap:
+          defaultMode: 420
+          name: llama-configs
+        name: configs
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: llama-rtx5000
+  namespace: ai-platform
+spec:
+  internalTrafficPolicy: Cluster
+  ipFamilies:
+  - IPv4
+  ipFamilyPolicy: SingleStack
+  ports:
+  - name: http
+    port: 8080
+    protocol: TCP
+    targetPort: 8080
+  selector:
+    app: llama-rtx5000
+  sessionAffinity: None
+  type: ClusterIP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llama-cybersec-1080
+  namespace: ai-platform
+spec:
+  progressDeadlineSeconds: 600
+  replicas: 2
+  revisionHistoryLimit: 10
+  selector:
+    matchLabels:
+      app: llama-cybersec-1080
+  strategy:
+    rollingUpdate:
+      maxSurge: 25%
+      maxUnavailable: 25%
+    type: RollingUpdate
+  template:
+    metadata:
+      creationTimestamp: null
+      labels:
+        app: llama-cybersec-1080
+    spec:
+      containers:
+      - args:
+        - --models-preset
+        - /configs/cybersec-1080.ini
+        - --models-max
+        - '1'
+        - --host
+        - 0.0.0.0
+        - --port
+        - '8080'
+        image: localhost/llama-server-cuda:sm61-sm75
+        imagePullPolicy: IfNotPresent
+        name: llama-server
+        ports:
+        - containerPort: 8080
+          name: http
+          protocol: TCP
+        readinessProbe:
+          failureThreshold: 3
+          httpGet:
+            path: /health
+            port: 8080
+            scheme: HTTP
+          initialDelaySeconds: 5
+          periodSeconds: 5
+          successThreshold: 1
+          timeoutSeconds: 1
+        resources:
+          limits:
+            cpu: '4'
+            memory: 6Gi
+            nvidia.com/gpu: '1'
+          requests:
+            cpu: 250m
+            memory: 1Gi
+        terminationMessagePath: /dev/termination-log
+        terminationMessagePolicy: File
+        volumeMounts:
+        - mountPath: /models
+          name: models
+          readOnly: true
+        - mountPath: /configs
+          name: configs
+          readOnly: true
+      dnsPolicy: ClusterFirst
+      nodeSelector:
+        kubernetes.io/hostname: worker3
+      restartPolicy: Always
+      schedulerName: default-scheduler
+      securityContext: {}
+      terminationGracePeriodSeconds: 30
+      volumes:
+      - name: models
+        persistentVolumeClaim:
+          claimName: nas-models-pvc
+      - configMap:
+          defaultMode: 420
+          name: llama-cybersec-configs
+        name: configs
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: llama-cybersec-1080-hl
+  namespace: ai-platform
+spec:
+  internalTrafficPolicy: Cluster
+  ipFamilies:
+  - IPv4
+  ipFamilyPolicy: SingleStack
+  ports:
+  - name: http
+    port: 8080
+    protocol: TCP
+    targetPort: 8080
+  selector:
+    app: llama-cybersec-1080
+  sessionAffinity: None
+  type: ClusterIP
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: llama-cybersec-1080-hpa
+  namespace: ai-platform
+spec:
+  behavior:
+    scaleDown:
+      policies:
+      - periodSeconds: 60
+        type: Pods
+        value: 1
+      selectPolicy: Max
+      stabilizationWindowSeconds: 300
+    scaleUp:
+      policies:
+      - periodSeconds: 15
+        type: Pods
+        value: 2
+      selectPolicy: Max
+      stabilizationWindowSeconds: 0
+  maxReplicas: 2
+  metrics:
+  - resource:
+      name: cpu
+      target:
+        averageUtilization: 50
+        type: Utilization
+    type: Resource
+  minReplicas: 2
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: llama-cybersec-1080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llama-cybersec-rtx5000
+  namespace: ai-platform
+spec:
+  progressDeadlineSeconds: 600
+  replicas: 0
+  revisionHistoryLimit: 10
+  selector:
+    matchLabels:
+      app: llama-cybersec-rtx5000
+  strategy:
+    rollingUpdate:
+      maxSurge: 25%
+      maxUnavailable: 25%
+    type: RollingUpdate
+  template:
+    metadata:
+      creationTimestamp: null
+      labels:
+        app: llama-cybersec-rtx5000
+    spec:
+      containers:
+      - args:
+        - --models-preset
+        - /configs/cybersec-rtx5000.ini
+        - --models-max
+        - '1'
+        - --host
+        - 0.0.0.0
+        - --port
+        - '8080'
+        image: localhost/llama-server-cuda:sm61-sm75
+        imagePullPolicy: IfNotPresent
+        name: llama-server
+        ports:
+        - containerPort: 8080
+          name: http
+          protocol: TCP
+        readinessProbe:
+          failureThreshold: 3
+          httpGet:
+            path: /health
+            port: 8080
+            scheme: HTTP
+          initialDelaySeconds: 5
+          periodSeconds: 5
+          successThreshold: 1
+          timeoutSeconds: 1
+        resources:
+          limits:
+            cpu: '8'
+            memory: 12Gi
+            nvidia.com/gpu: '1'
+          requests:
+            cpu: 500m
+            memory: 2Gi
+        terminationMessagePath: /dev/termination-log
+        terminationMessagePolicy: File
+        volumeMounts:
+        - mountPath: /models
+          name: models
+          readOnly: true
+        - mountPath: /configs
+          name: configs
+          readOnly: true
+      dnsPolicy: ClusterFirst
+      nodeSelector:
+        kubernetes.io/hostname: gpu-2
+      restartPolicy: Always
+      schedulerName: default-scheduler
+      securityContext: {}
+      terminationGracePeriodSeconds: 30
+      volumes:
+      - name: models
+        persistentVolumeClaim:
+          claimName: nas-models-pvc
+      - configMap:
+          defaultMode: 420
+          name: llama-cybersec-configs
+        name: configs
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: llama-cybersec-rtx5000
+  namespace: ai-platform
+spec:
+  internalTrafficPolicy: Cluster
+  ipFamilies:
+  - IPv4
+  ipFamilyPolicy: SingleStack
+  ports:
+  - name: http
+    port: 8080
+    protocol: TCP
+    targetPort: 8080
+  selector:
+    app: llama-cybersec-rtx5000
+  sessionAffinity: None
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: llama-cybersec-k40c
+  namespace: ai-platform
+spec:
+  internalTrafficPolicy: Cluster
+  ipFamilies:
+  - IPv4
+  ipFamilyPolicy: SingleStack
+  ports:
+  - name: http
+    port: 8081
+    protocol: TCP
+    targetPort: 8081
+  sessionAffinity: None
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Endpoints
+metadata:
+  name: llama-cybersec-k40c
+  namespace: ai-platform
+subsets:
+- addresses:
+  - ip: 10.10.1.91
+  ports:
+  - name: http
+    port: 8081
+    protocol: TCP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llm-lb
+  namespace: ai-platform
+spec:
+  progressDeadlineSeconds: 600
+  replicas: 1
+  revisionHistoryLimit: 10
+  selector:
+    matchLabels:
+      app: llm-lb
+  strategy:
+    rollingUpdate:
+      maxSurge: 25%
+      maxUnavailable: 25%
+    type: RollingUpdate
+  template:
+    metadata:
+      creationTimestamp: null
+      labels:
+        app: llm-lb
+    spec:
+      containers:
+      - image: haproxy:2.9-alpine
+        imagePullPolicy: IfNotPresent
+        name: haproxy
+        ports:
+        - containerPort: 8080
+          name: http
+          protocol: TCP
+        - containerPort: 8404
+          name: stats
+          protocol: TCP
+        readinessProbe:
+          failureThreshold: 3
+          httpGet:
+            path: /stats
+            port: 8404
+            scheme: HTTP
+          initialDelaySeconds: 3
+          periodSeconds: 5
+          successThreshold: 1
+          timeoutSeconds: 1
+        resources:
+          limits:
+            cpu: '1'
+            memory: 512Mi
+          requests:
+            cpu: 100m
+            memory: 128Mi
+        terminationMessagePath: /dev/termination-log
+        terminationMessagePolicy: File
+        volumeMounts:
+        - mountPath: /usr/local/etc/haproxy/haproxy.cfg
+          name: config
+          readOnly: true
+          subPath: haproxy.cfg
+      dnsPolicy: ClusterFirst
+      nodeSelector:
+        kubernetes.io/hostname: gpu-2
+      restartPolicy: Always
+      schedulerName: default-scheduler
+      securityContext: {}
+      terminationGracePeriodSeconds: 30
+      volumes:
+      - configMap:
+          defaultMode: 420
+          name: haproxy-config
+        name: config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: llm-lb
+  namespace: ai-platform
+spec:
+  internalTrafficPolicy: Cluster
+  ipFamilies:
+  - IPv4
+  ipFamilyPolicy: SingleStack
+  ports:
+  - name: http
+    port: 8080
+    protocol: TCP
+    targetPort: 8080
+  - name: stats
+    port: 8404
+    protocol: TCP
+    targetPort: 8404
+  selector:
+    app: llm-lb
+  sessionAffinity: None
+  type: ClusterIP

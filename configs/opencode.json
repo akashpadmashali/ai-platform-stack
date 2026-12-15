@@ -1,0 +1,30 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "litellm-local": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Local LiteLLM",
+      "options": {
+        "baseURL": "http://10.10.1.91:30400/v1",
+        "apiKey": "{env:LITELLM_API_KEY}"
+      },
+      "models": {
+        "Qwen3-14B-Q4_K_M": {
+          "name": "Qwen3 14B (RTX 5000)",
+          "limit": {
+            "context": 32768,
+            "output": 8192
+          }
+        }
+      }
+    }
+  },
+  "model": "litellm-local/Qwen3-14B-Q4_K_M",
+  "mcp": {
+    "excalidraw": {
+      "type": "remote",
+      "url": "https://mcp.excalidraw.com/mcp",
+      "enabled": true
+    }
+  }
+}

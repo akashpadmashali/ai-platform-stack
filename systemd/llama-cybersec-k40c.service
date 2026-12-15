@@ -1,0 +1,17 @@
+[Unit]
+Description=llama.cpp CyberSec-Assistant-3B Pool Node (Tesla K40c)
+After=network-online.target remote-fs.target nvidia-persistenced.service
+Wants=network-online.target remote-fs.target
+
+[Service]
+Type=simple
+User=user
+Group=user
+WorkingDirectory=/mnt/nas-cybersec
+ExecStartPre=+/usr/bin/nvidia-smi -pm 1
+ExecStart=/home/user/llama.cpp/build/bin/llama-server --models-preset /home/user/models/cybersec-k40c.ini --models-max 1 --host 0.0.0.0 --port 8081
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
